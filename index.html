@@ -237,6 +237,12 @@ details summary{cursor:pointer;font-weight:700;color:var(--navy)}
   </div>
   <h2>Status</h2>
   <div class="card" id="setupStatus"></div>
+  <h2>Add or update a case</h2>
+  <div class="card">
+    <p class="muted">Pick a case file (.json) from your phone, computer or Google Drive. It is added to your cases, or replaces only the case with the same id. Your other cases, notes and logs are kept.</p>
+    <input type="file" id="caseFile" accept=".json,application/json,text/plain">
+    <div class="row" style="margin-top:8px"><button class="btn" id="caseImport">Add this case</button><span id="importMsg" class="muted"></span></div>
+  </div>
   <h2>Case data</h2>
   <div class="card">
     <p class="muted">Advanced: the full case data (call-outs, facts, deadlines, starter plans). Edit carefully; it is checked before saving, and the relay keeps the previous version as a backup.</p>
@@ -877,6 +883,24 @@ document.getElementById('dataSave').onclick=()=>{
     if(!Array.isArray(list)||!list.length||!list.every(c=>c.id&&c.name)) throw new Error('Each case needs an id and a name.');
     setCases(list); saveCasesLocal(); save(); fillCases(); renderAll(); m.textContent='Saved. It will sync to your Drive.'; }
   catch(e){ m.textContent='Not saved: '+e.message; }
+};
+// Merge one or more cases into CASES by id. Never removes a case that is not in the import.
+function mergeCases(text){
+  const o=JSON.parse(text); const list=Array.isArray(o)?o:(Array.isArray(o.cases)?o.cases:[o]);
+  const good=list.filter(c=>c&&c.id&&c.name);
+  if(!good.length) throw new Error('No case with an id and a name was found in that file.');
+  const cur=serializeCases(); const ids=[];
+  good.forEach(c=>{ const i=cur.findIndex(x=>x.id===c.id); if(i>=0) cur[i]=c; else cur.unshift(c); ids.push(c.id); });
+  setCases(cur); S.caseId=ids[0]; saveCasesLocal(); save(); fillCases(); renderAll();
+  return good.map(c=>c.name);
+}
+document.getElementById('caseImport').onclick=()=>{
+  const m=document.getElementById('importMsg'); const f=document.getElementById('caseFile').files[0];
+  if(!f){ m.textContent='Choose a case file first.'; return; }
+  const r=new FileReader();
+  r.onload=()=>{ try{ const names=mergeCases(String(r.result)); m.textContent='Added: '+names.join(', ')+'. It is now the open case and will sync to your Drive.'; }catch(e){ m.textContent='Not added: '+e.message; } };
+  r.onerror=()=>{ m.textContent='Could not read that file.'; };
+  r.readAsText(f);
 };
 document.getElementById('dataCopy').onclick=async()=>{
   const t=JSON.stringify({cases:serializeCases(), state:S},null,1);
